@@ -1,0 +1,12 @@
+{
+  "name": "kanban",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm -r --parallel run dev",
+    "dev:web": "pnpm --filter @kanban/web dev",
+    "dev:api": "pnpm --filter @kanban/api dev",
+    "build": "pnpm -r run build",
+    "lint": "pnpm -r run lint"
+  }
+}
