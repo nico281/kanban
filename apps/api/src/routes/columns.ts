@@ -1,28 +1,34 @@
 import { Router } from 'express'
-import type { Column, Task } from '../types/index.js'
+import { randomUUID } from 'crypto'
+import { db } from '../db/index.js'
+import { columns, tasks } from '../db/schema.js'
 
 const router = Router()
 
-// Datos en memoria (después conectás con Drizzle)
-const columns: Column[] = [
-  { id: '1', name: 'To Do', position: 0 },
-  { id: '2', name: 'In Progress', position: 1 },
-  { id: '3', name: 'Done', position: 2 }
-]
-
-const tasks: Task[] = []
-
 // GET /api/columns - Obtener columnas con tareas
-router.get('/', (_req, res) => {
-  const columnsWithTasks = columns.map(column => ({
-    ...column,
-    tasks: tasks
-      .filter(t => t.columnId === column.id)
-      .sort((a, b) => a.position - b.position)
+router.get('/', async (_req, res) => {
+  const allColumns = await db.select().from(columns).orderBy(columns.position)
+  const allTasks = await db.select().from(tasks).orderBy(tasks.position)
+
+  const columnsWithTasks = allColumns.map(col => ({
+    ...col,
+    tasks: allTasks.filter(t => t.columnId === col.id)
   }))
 
   res.json(columnsWithTasks)
 })
 
+// POST /api/columns - Crear columna
+router.post('/', async (req, res) => {
+  const { name, position } = req.body
+
+  const [newColumn] = await db.insert(columns).values({
+    id: randomUUID(),
+    name,
+    position: position ?? 0
+  }).returning()
+
+  res.status(201).json(newColumn)
+})
+
 export default router
-export { columns, tasks }

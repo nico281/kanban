@@ -45,10 +45,10 @@ export function useBoard() {
     return createTaskMutation.mutate({ columnId, title })
   }
 
-  function moveTask(taskId: string, toColumnId: string) {
+  function moveTask(taskId: string, toColumnId: string, position?: number) {
     return moveTaskMutation.mutate({
       id: taskId,
-      data: { columnId: toColumnId }
+      data: { columnId: toColumnId, position }
     })
   }
 

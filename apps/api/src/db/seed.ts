@@ -61,17 +61,22 @@ async function seed() {
     password: hashedPassword
   })
 
-  // Crear columnas iniciales
+  // Crear columnas iniciales (si no existen)
   console.log('Creando columnas iniciales...')
 
-  const defaultColumns = [
-    { id: randomUUID(), name: 'Por hacer', position: 0 },
-    { id: randomUUID(), name: 'En progreso', position: 1 },
-    { id: randomUUID(), name: 'Hecho', position: 2 }
-  ]
+  const existingColumns = await db.select().from(columns)
 
-  for (const col of defaultColumns) {
-    await db.insert(columns).values(col).onConflictDoNothing()
+  if (existingColumns.length === 0) {
+    const defaultColumns = [
+      { id: randomUUID(), name: 'Por hacer', position: 0 },
+      { id: randomUUID(), name: 'En progreso', position: 1 },
+      { id: randomUUID(), name: 'Hecho', position: 2 }
+    ]
+
+    await db.insert(columns).values(defaultColumns)
+    console.log('Columnas creadas')
+  } else {
+    console.log('Columnas ya existen, omitiendo...')
   }
 
   console.log('Seed completado!')

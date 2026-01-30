@@ -1,72 +1,94 @@
 import { Router } from 'express'
 import createError from 'http-errors'
 import { randomUUID } from 'crypto'
-import { tasks, columns } from './columns.js'
+import { eq } from 'drizzle-orm'
+import { db } from '../db/index.js'
+import { tasks, columns } from '../db/schema.js'
 import type { CreateTaskDto, MoveTaskDto } from '../types/index.js'
 
 const router = Router()
 
 // POST /api/tasks - Crear tarea
-router.post('/', (req, res) => {
+router.post('/', async (req, res) => {
   const { columnId, title } = req.body as CreateTaskDto
 
   if (!columnId || !title?.trim()) {
     throw createError(400, 'columnId y title son requeridos')
   }
 
-  const columnExists = columns.find(c => c.id === columnId)
+  const [columnExists] = await db.select().from(columns).where(eq(columns.id, columnId))
   if (!columnExists) {
     throw createError(404, 'Columna no encontrada')
   }
 
-  const columnTasks = tasks.filter(t => t.columnId === columnId)
-  
-  const newTask = {
+  const columnTasks = await db.select().from(tasks).where(eq(tasks.columnId, columnId))
+
+  const [newTask] = await db.insert(tasks).values({
     id: randomUUID(),
     columnId,
     title: title.trim(),
     position: columnTasks.length
-  }
+  }).returning()
 
-  tasks.push(newTask)
   res.status(201).json(newTask)
 })
 
 // PATCH /api/tasks/:id - Mover tarea
-router.patch('/:id', (req, res) => {
+router.patch('/:id', async (req, res) => {
   const { id } = req.params
   const { columnId, position } = req.body as MoveTaskDto
 
-  const taskIndex = tasks.findIndex(t => t.id === id)
-  if (taskIndex === -1) {
+  const [task] = await db.select().from(tasks).where(eq(tasks.id, id))
+  if (!task) {
     throw createError(404, 'Tarea no encontrada')
   }
 
+  const newColumnId = columnId ?? task.columnId
+
   if (columnId) {
-    const columnExists = columns.find(c => c.id === columnId)
+    const [columnExists] = await db.select().from(columns).where(eq(columns.id, columnId))
     if (!columnExists) {
       throw createError(404, 'Columna no encontrada')
     }
-    tasks[taskIndex].columnId = columnId
   }
 
+  // Actualizar tarea
+  const [updated] = await db.update(tasks)
+    .set({
+      columnId: newColumnId,
+      position: position ?? task.position,
+      updatedAt: new Date()
+    })
+    .where(eq(tasks.id, id))
+    .returning()
+
+  // Reordenar otras tareas en la columna
   if (typeof position === 'number') {
-    tasks[taskIndex].position = position
+    const columnTasks = await db.select().from(tasks)
+      .where(eq(tasks.columnId, newColumnId))
+      .orderBy(tasks.position)
+
+    for (let i = 0; i < columnTasks.length; i++) {
+      const t = columnTasks[i]
+      if (t.id !== id && t.position >= position) {
+        await db.update(tasks).set({ position: i }).where(eq(tasks.id, t.id))
+      }
+    }
   }
 
-  res.json(tasks[taskIndex])
+  res.json(updated)
 })
 
 // DELETE /api/tasks/:id - Eliminar tarea
-router.delete('/:id', (req, res) => {
+router.delete('/:id', async (req, res) => {
   const { id } = req.params
 
-  const taskIndex = tasks.findIndex(t => t.id === id)
-  if (taskIndex === -1) {
+  const [task] = await db.select().from(tasks).where(eq(tasks.id, id))
+  if (!task) {
     throw createError(404, 'Tarea no encontrada')
   }
 
-  tasks.splice(taskIndex, 1)
+  await db.delete(tasks).where(eq(tasks.id, id))
   res.status(204).send()
 })
 

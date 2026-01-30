@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
+import { VueDraggable } from 'vue-draggable-plus'
 import { useBoard } from '@/composables/useBoard'
-import type { Column } from '@/types'
+import type { Column, Task } from '@/types'
 import TaskCard from '@/components/TaskCard.vue'
 
 const props = defineProps<{
@@ -10,6 +11,11 @@ const props = defineProps<{
 
 const { createTask, moveTask } = useBoard()
 const newTaskTitle = ref('')
+const tasks = ref<Task[]>(props.column.tasks ?? [])
+
+watch(() => props.column.tasks, (newTasks) => {
+  tasks.value = newTasks ?? []
+})
 
 function handleAddTask() {
   if (newTaskTitle.value.trim()) {
@@ -18,29 +24,33 @@ function handleAddTask() {
   }
 }
 
-function handleDrop(e: DragEvent) {
-  const taskId = e.dataTransfer?.getData('taskId')
-  if (taskId) {
-    moveTask(taskId, props.column.id)
+function onDragEnd(evt: any) {
+  const taskId = evt.item.dataset.id
+  const toColumnId = evt.to.dataset.columnId
+  const newIndex = evt.newIndex
+  if (taskId && toColumnId != null) {
+    moveTask(taskId, toColumnId, newIndex)
   }
 }
 </script>
 
 <template>
-  <div
-    class="bg-gray-200 rounded-lg p-3 min-w-[280px] max-w-[280px]"
-    @dragover.prevent
-    @drop="handleDrop"
-  >
+  <div class="bg-gray-200 rounded-lg p-3 min-w-[280px] max-w-[280px]">
     <h2 class="font-semibold text-gray-700 mb-3">{{ column.name }}</h2>
 
-    <div class="space-y-2 min-h-[100px]">
-      <TaskCard
-        v-for="task in column.tasks"
-        :key="task.id"
-        :task="task"
-      />
-    </div>
+    <VueDraggable
+      v-model="tasks"
+      group="tasks"
+      :animation="150"
+      item-key="id"
+      class="space-y-2 min-h-[100px]"
+      :data-column-id="column.id"
+      @end="onDragEnd"
+    >
+      <template #item="{ element }">
+        <TaskCard :task="element" :data-id="element.id" />
+      </template>
+    </VueDraggable>
 
     <form @submit.prevent="handleAddTask" class="mt-3">
       <input
